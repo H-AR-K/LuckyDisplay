@@ -9,7 +9,7 @@
     <application
         android:allowBackup="false"
         android:label="Lucky Display"
-        android:theme="@android:style/Theme.Holo.Light.NoActionBar"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
         <activity
