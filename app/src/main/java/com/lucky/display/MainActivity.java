@@ -3,8 +3,11 @@ package com.lucky.display;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.VideoView;
 import android.media.MediaPlayer;
 
@@ -17,11 +20,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
-    // Laptop and tablet must be on the same Wi-Fi network.
     private static final String SERVER = "http://10.169.11.221:8000/";
     private static final long POLL_INTERVAL = 2000L;
 
     private VideoView video;
+    private TextView statusText;
     private final Handler handler = new Handler();
     private volatile String currentState = "";
     private volatile boolean activityVisible = true;
@@ -30,15 +33,20 @@ public class MainActivity extends Activity {
         @Override public void run() {
             new Thread(new Runnable() {
                 @Override public void run() {
+                    showStatus("Connecting to laptop...");
                     String state = readState();
                     if (state != null) {
                         state = state.trim().toLowerCase();
                         if (state.matches("[a-z0-9_-]+")) {
-                            File localVideo = downloadVideo(state + ".mp4");
+                            final String requestedState = state;
+                            showStatus("State received: " + requestedState + "\nChecking video...");
+                            File localVideo = downloadVideo(requestedState + ".mp4");
                             if (localVideo != null && activityVisible &&
-                                    !state.equals(currentState)) {
-                                final String readyState = state;
+                                    !requestedState.equals(currentState)) {
+                                final String readyState = requestedState;
                                 final String path = localVideo.getAbsolutePath();
+                                showStatus("Video downloaded: " + localVideo.length() +
+                                        " bytes\nPreparing playback...");
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
                                         if (!readyState.equals(currentState)) {
@@ -47,12 +55,17 @@ public class MainActivity extends Activity {
                                         }
                                     }
                                 });
+                            } else if (localVideo == null) {
+                                showStatus("State: " + requestedState +
+                                        "\nERROR: Could not download " + requestedState + ".mp4");
                             }
+                        } else {
+                            showStatus("Invalid state.txt content: " + state);
                         }
+                    } else {
+                        showStatus("Cannot read state.txt\nCheck Wi-Fi and server.");
                     }
-                    if (activityVisible) {
-                        handler.postDelayed(poller, POLL_INTERVAL);
-                    }
+                    if (activityVisible) handler.postDelayed(poller, POLL_INTERVAL);
                 }
             }, "Lucky-Connection").start();
         }
@@ -63,12 +76,48 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
 
+        FrameLayout root = new FrameLayout(this);
         video = new VideoView(this);
         video.setBackgroundColor(0xFF000000);
-        setContentView(video);
+        root.addView(video, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Connect automatically as soon as the app opens.
+        statusText = new TextView(this);
+        statusText.setTextColor(0xFFFFFFFF);
+        statusText.setTextSize(18);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(16, 16, 16, 16);
+        statusText.setBackgroundColor(0xCC202020);
+        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        root.addView(statusText, statusParams);
+        setContentView(root);
+
+        showStatus("LuckyDisplay started\nConnecting to laptop...");
         handler.post(poller);
+    }
+
+    private void showStatus(final String message) {
+        android.util.Log.i("LuckyDisplay", message);
+        if (statusText != null) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    statusText.setVisibility(View.VISIBLE);
+                    statusText.setText(message);
+                }
+            });
+        }
+    }
+
+    private void hideStatus() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                statusText.setVisibility(View.GONE);
+            }
+        });
     }
 
     private void hideSystemUi() {
@@ -100,8 +149,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Download the complete MP4 first. This avoids HTTP range/streaming
-    // problems that can occur with VideoView on older Android 4.2 devices.
     private File downloadVideo(String filename) {
         File target = new File(getCacheDir(), filename);
         if (target.exists() && target.length() > 0) return target;
@@ -124,9 +171,7 @@ public class MainActivity extends Activity {
             FileOutputStream output = new FileOutputStream(temporary);
             byte[] buffer = new byte[8192];
             int count;
-            while ((count = input.read(buffer)) != -1) {
-                output.write(buffer, 0, count);
-            }
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             output.flush();
             output.close();
             input.close();
@@ -151,10 +196,12 @@ public class MainActivity extends Activity {
     }
 
     private void playLocalVideo(String path) {
+        showStatus("Downloaded video.\nStarting Android video decoder...");
         video.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
             @Override public void onPrepared(MediaPlayer player) {
                 player.setLooping(true);
                 video.start();
+                hideStatus();
             }
         });
         video.setOnErrorListener(new MediaPlayer.OnErrorListener() {
@@ -162,7 +209,10 @@ public class MainActivity extends Activity {
                 android.util.Log.e("LuckyDisplay",
                     "Video playback error: " + what + ", " + extra);
                 currentState = "";
-                return true; // The poller will retry automatically.
+                showStatus("VIDEO PLAYBACK FAILED\nError: " + what +
+                        "\nExtra: " + extra +
+                        "\nThe tablet could not decode this MP4.");
+                return true;
             }
         });
         video.setVideoPath(path);
