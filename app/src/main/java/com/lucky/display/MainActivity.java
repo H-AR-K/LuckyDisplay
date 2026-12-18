@@ -28,43 +28,51 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler();
     private volatile String currentState = "";
     private volatile boolean activityVisible = true;
+    private volatile boolean playbackPrepared = false;
+    private volatile boolean downloadInProgress = false;
 
     private final Runnable poller = new Runnable() {
         @Override public void run() {
             new Thread(new Runnable() {
                 @Override public void run() {
-                    showStatus("Connecting to laptop...");
                     String state = readState();
-                    if (state != null) {
+
+                    if (state == null) {
+                        if (currentState.length() == 0) {
+                            showStatus("Cannot read state.txt\nCheck Wi-Fi and server.");
+                        }
+                    } else {
                         state = state.trim().toLowerCase();
-                        if (state.matches("[a-z0-9_-]+")) {
+
+                        if (!state.matches("[a-z0-9_-]+")) {
+                            showStatus("Invalid state.txt content: " + state);
+                        } else if (!state.equals(currentState) && !downloadInProgress) {
                             final String requestedState = state;
-                            showStatus("State received: " + requestedState + "\nChecking video...");
+                            downloadInProgress = true;
+                            showStatus("State received: " + requestedState +
+                                    "\nDownloading video...");
                             File localVideo = downloadVideo(requestedState + ".mp4");
-                            if (localVideo != null && activityVisible &&
-                                    !requestedState.equals(currentState)) {
+
+                            if (localVideo != null && activityVisible) {
                                 final String readyState = requestedState;
                                 final String path = localVideo.getAbsolutePath();
                                 showStatus("Video downloaded: " + localVideo.length() +
                                         " bytes\nPreparing playback...");
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
-                                        if (!readyState.equals(currentState)) {
-                                            currentState = readyState;
-                                            playLocalVideo(path);
-                                        }
+                                        currentState = readyState;
+                                        playbackPrepared = false;
+                                        playLocalVideo(path);
                                     }
                                 });
-                            } else if (localVideo == null) {
-                                showStatus("State: " + requestedState +
-                                        "\nERROR: Could not download " + requestedState + ".mp4");
+                            } else {
+                                showStatus("ERROR: Could not download " +
+                                        requestedState + ".mp4");
+                                downloadInProgress = false;
                             }
-                        } else {
-                            showStatus("Invalid state.txt content: " + state);
                         }
-                    } else {
-                        showStatus("Cannot read state.txt\nCheck Wi-Fi and server.");
                     }
+
                     if (activityVisible) handler.postDelayed(poller, POLL_INTERVAL);
                 }
             }, "Lucky-Connection").start();
@@ -196,25 +204,41 @@ public class MainActivity extends Activity {
     }
 
     private void playLocalVideo(String path) {
-        showStatus("Downloaded video.\nStarting Android video decoder...");
+        showStatus("Video downloaded.\nStarting Android video decoder...");
+
         video.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
             @Override public void onPrepared(MediaPlayer player) {
+                playbackPrepared = true;
+                downloadInProgress = false;
                 player.setLooping(true);
                 video.start();
                 hideStatus();
+                android.util.Log.i("LuckyDisplay", "VIDEO PREPARED AND STARTED");
             }
         });
+
+        video.setOnInfoListener(new MediaPlayer.OnInfoListener() {
+            @Override public boolean onInfo(MediaPlayer player, int what, int extra) {
+                android.util.Log.i("LuckyDisplay",
+                        "Video info: what=" + what + ", extra=" + extra);
+                return false;
+            }
+        });
+
         video.setOnErrorListener(new MediaPlayer.OnErrorListener() {
             @Override public boolean onError(MediaPlayer player, int what, int extra) {
                 android.util.Log.e("LuckyDisplay",
                     "Video playback error: " + what + ", " + extra);
                 currentState = "";
+                playbackPrepared = false;
+                downloadInProgress = false;
                 showStatus("VIDEO PLAYBACK FAILED\nError: " + what +
                         "\nExtra: " + extra +
                         "\nThe tablet could not decode this MP4.");
                 return true;
             }
         });
+
         video.setVideoPath(path);
     }
 
