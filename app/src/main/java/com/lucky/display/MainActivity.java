@@ -293,8 +293,8 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
-    // Keep the full video proportions, but shift the frame upward to reveal more of the lower body.
-    // The 12% offset is relative to the display height; no zoom or stretching is applied.
+    // Keep the full video proportions, shifting it slightly upward and rightward.
+    // No zoom, crop, or stretching is applied.
     private void applyVideoTransform() {
         if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
 
@@ -310,14 +310,17 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         float scaledHeight = videoHeight * scale;
         float dx = (viewWidth - scaledWidth) / 2.0f;
         float dy = (viewHeight - scaledHeight) / 2.0f;
-        dy -= viewHeight * 0.12f;
+
+        // Fine positioning: 3% of screen width to the right, 17% of screen height upward.
+        dx += viewWidth * 0.03f;
+        dy -= viewHeight * 0.17f;
 
         Matrix transform = new Matrix();
         transform.setScale(scale, scale);
         transform.postTranslate(dx, dy);
         videoTexture.setTransform(transform);
 
-        android.util.Log.i(TAG, "VIDEO FIT CENTER + UPWARD OFFSET: source=" + videoWidth + "x" + videoHeight
+        android.util.Log.i(TAG, "VIDEO FIT + POSITION: source=" + videoWidth + "x" + videoHeight
                 + ", view=" + viewWidth + "x" + viewHeight
                 + ", scale=" + scale + ", offsetX=" + dx + ", offsetY=" + dy);
     }
