@@ -293,8 +293,8 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
-    // Preserve the video's proportions and fill the portrait display by
-    // cropping equal amounts from the left and right (center-crop).
+    // Fit the complete video inside the portrait display without cropping or stretching.
+    // Empty space is left black so the character remains fully visible at its original proportions.
     private void applyVideoTransform() {
         if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
 
@@ -302,7 +302,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         int viewHeight = videoTexture.getHeight();
         if (viewWidth <= 0 || viewHeight <= 0) return;
 
-        float scale = Math.max(
+        float scale = Math.min(
                 (float) viewWidth / (float) videoWidth,
                 (float) viewHeight / (float) videoHeight);
 
@@ -316,9 +316,9 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         transform.postTranslate(dx, dy);
         videoTexture.setTransform(transform);
 
-        android.util.Log.i(TAG, "VIDEO FIT: source=" + videoWidth + "x" + videoHeight
+        android.util.Log.i(TAG, "VIDEO FIT CENTER: source=" + videoWidth + "x" + videoHeight
                 + ", view=" + viewWidth + "x" + viewHeight
-                + ", scale=" + scale + ", cropX=" + (-dx));
+                + ", scale=" + scale + ", offsetX=" + dx + ", offsetY=" + dy);
     }
 
     private void playbackFailed(String message) {
