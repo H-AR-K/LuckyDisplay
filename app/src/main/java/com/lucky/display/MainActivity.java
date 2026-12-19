@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
                 downloadInProgress = false;
                 player.setLooping(true);
                 video.start();
-                showStatus("PLAYER PREPARED AND STARTED\\nWaiting for first video frame...");
+                showStatus("PLAYER PREPARED AND STARTED\nWaiting for first video frame...");
                 android.util.Log.i("LuckyDisplay", "VIDEO PREPARED AND STARTED");
             }
         });
@@ -222,7 +222,8 @@ public class MainActivity extends Activity {
                 android.util.Log.i("LuckyDisplay",
                         "Video info: what=" + what + ", extra=" + extra);
                 if (what == 3) {
-                    showStatus("FIRST VIDEO FRAME RENDERED\\nVideo output reached the screen.");
+                    android.util.Log.i("LuckyDisplay", "FIRST VIDEO FRAME RENDERED - hiding diagnostics");
+                    hideStatus();
                 }
                 return false;
             }
