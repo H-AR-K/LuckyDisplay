@@ -1,15 +1,16 @@
 package com.lucky.display;
 
 import android.app.Activity;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.VideoView;
-import android.media.MediaPlayer;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
@@ -19,16 +20,20 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements TextureView.SurfaceTextureListener {
+    private static final String TAG = "LuckyDisplay";
     private static final String SERVER = "http://10.169.11.221:8000/";
     private static final long POLL_INTERVAL = 2000L;
 
-    private VideoView video;
+    private TextureView videoTexture;
     private TextView statusText;
+    private Surface videoSurface;
+    private MediaPlayer mediaPlayer;
+    private String pendingVideoPath = null;
+
     private final Handler handler = new Handler();
     private volatile String currentState = "";
     private volatile boolean activityVisible = true;
-    private volatile boolean playbackPrepared = false;
     private volatile boolean downloadInProgress = false;
 
     private final Runnable poller = new Runnable() {
@@ -56,18 +61,17 @@ public class MainActivity extends Activity {
                             if (localVideo != null && activityVisible) {
                                 final String readyState = requestedState;
                                 final String path = localVideo.getAbsolutePath();
-                                showStatus("Video downloaded: " + localVideo.length() +
-                                        " bytes\nPreparing playback...");
+                                android.util.Log.i(TAG, "Downloaded video: " + path +
+                                        " (" + localVideo.length() + " bytes)");
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
                                         currentState = readyState;
-                                        playbackPrepared = false;
                                         playLocalVideo(path);
                                     }
                                 });
                             } else {
-                                showStatus("ERROR: Could not download " +
-                                        requestedState + ".mp4");
+                                showStatus("DOWNLOAD FAILED: " + requestedState +
+                                        ".mp4\nCheck server file and connection.");
                                 downloadInProgress = false;
                             }
                         }
@@ -85,9 +89,12 @@ public class MainActivity extends Activity {
         hideSystemUi();
 
         FrameLayout root = new FrameLayout(this);
-        video = new VideoView(this);
-        video.setBackgroundColor(0xFF000000);
-        root.addView(video, new FrameLayout.LayoutParams(
+
+        videoTexture = new TextureView(this);
+        videoTexture.setOpaque(true);
+        videoTexture.setBackgroundColor(0xFF000000);
+        videoTexture.setSurfaceTextureListener(this);
+        root.addView(videoTexture, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -102,14 +109,14 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER);
         root.addView(statusText, statusParams);
-        setContentView(root);
 
+        setContentView(root);
         showStatus("LuckyDisplay started\nConnecting to laptop...");
         handler.post(poller);
     }
 
     private void showStatus(final String message) {
-        android.util.Log.i("LuckyDisplay", message);
+        android.util.Log.i(TAG, message);
         if (statusText != null) {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
@@ -123,7 +130,7 @@ public class MainActivity extends Activity {
     private void hideStatus() {
         runOnUiThread(new Runnable() {
             @Override public void run() {
-                statusText.setVisibility(View.GONE);
+                if (statusText != null) statusText.setVisibility(View.GONE);
             }
         });
     }
@@ -131,9 +138,8 @@ public class MainActivity extends Activity {
     private void hideSystemUi() {
         getWindow().setFlags(1024, 1024);
         getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-            View.SYSTEM_UI_FLAG_LOW_PROFILE
-        );
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LOW_PROFILE);
     }
 
     private String readState() {
@@ -141,16 +147,16 @@ public class MainActivity extends Activity {
         try {
             URL url = new URL(SERVER + "state.txt?ts=" + System.currentTimeMillis());
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(4000);
-            connection.setReadTimeout(4000);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
             connection.setUseCaches(false);
             BufferedReader reader = new BufferedReader(
-                new InputStreamReader(connection.getInputStream(), "UTF-8"));
+                    new InputStreamReader(connection.getInputStream(), "UTF-8"));
             String state = reader.readLine();
             reader.close();
             return state;
         } catch (Exception e) {
-            android.util.Log.e("LuckyDisplay", "Cannot read state.txt", e);
+            android.util.Log.e(TAG, "Cannot read state.txt", e);
             return null;
         } finally {
             if (connection != null) connection.disconnect();
@@ -159,43 +165,53 @@ public class MainActivity extends Activity {
 
     private File downloadVideo(String filename) {
         File target = new File(getCacheDir(), filename);
-        // Always download the latest file from the laptop; never reuse an old cached MP4.
-
-        HttpURLConnection connection = null;
         File temporary = new File(getCacheDir(), filename + ".part");
+        HttpURLConnection connection = null;
+
         try {
-            URL url = new URL(SERVER + filename);
+            URL url = new URL(SERVER + filename + "?ts=" + System.currentTimeMillis());
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(7000);
-            connection.setReadTimeout(15000);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(30000);
             connection.setUseCaches(false);
+            connection.setRequestProperty("Cache-Control", "no-cache");
             connection.connect();
 
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                throw new Exception("HTTP " + connection.getResponseCode());
+            int response = connection.getResponseCode();
+            if (response != HttpURLConnection.HTTP_OK) {
+                throw new Exception("HTTP " + response);
             }
 
+            int expectedLength = connection.getContentLength();
             BufferedInputStream input = new BufferedInputStream(connection.getInputStream());
             FileOutputStream output = new FileOutputStream(temporary);
             byte[] buffer = new byte[8192];
             int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            long total = 0;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+                total += count;
+            }
             output.flush();
             output.close();
             input.close();
 
-            if (temporary.length() == 0) {
-                temporary.delete();
-                return null;
+            if (total < 1024) {
+                throw new Exception("Downloaded file is too small: " + total + " bytes");
             }
-            if (target.exists()) target.delete();
+            if (expectedLength > 0 && total != expectedLength) {
+                throw new Exception("Incomplete download: " + total + "/" + expectedLength);
+            }
+
+            if (target.exists() && !target.delete()) {
+                throw new Exception("Cannot replace old cached file");
+            }
             if (!temporary.renameTo(target)) {
-                temporary.delete();
-                return null;
+                throw new Exception("Cannot finalize downloaded video");
             }
             return target;
         } catch (Exception e) {
-            android.util.Log.e("LuckyDisplay", "Cannot download " + filename, e);
+            android.util.Log.e(TAG, "Cannot download " + filename, e);
             temporary.delete();
             return null;
         } finally {
@@ -204,46 +220,114 @@ public class MainActivity extends Activity {
     }
 
     private void playLocalVideo(String path) {
-        showStatus("Video downloaded.\nStarting Android video decoder...");
+        pendingVideoPath = path;
+        downloadInProgress = true;
 
-        video.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-            @Override public void onPrepared(MediaPlayer player) {
-                playbackPrepared = true;
-                downloadInProgress = false;
-                player.setLooping(true);
-                video.start();
-                showStatus("PLAYER PREPARED AND STARTED\nWaiting for first video frame...");
-                android.util.Log.i("LuckyDisplay", "VIDEO PREPARED AND STARTED");
-            }
-        });
+        if (videoSurface == null || !videoTexture.isAvailable()) {
+            showStatus("Video downloaded.\nWaiting for display surface...");
+            return;
+        }
+        startMediaPlayer(path);
+    }
 
-        video.setOnInfoListener(new MediaPlayer.OnInfoListener() {
-            @Override public boolean onInfo(MediaPlayer player, int what, int extra) {
-                android.util.Log.i("LuckyDisplay",
-                        "Video info: what=" + what + ", extra=" + extra);
-                if (what == 3) {
-                    android.util.Log.i("LuckyDisplay", "FIRST VIDEO FRAME RENDERED - hiding diagnostics");
-                    hideStatus();
+    private void startMediaPlayer(String path) {
+        releaseMediaPlayer();
+        showStatus("Opening video with Android decoder...");
+
+        try {
+            final MediaPlayer player = new MediaPlayer();
+            mediaPlayer = player;
+
+            player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                @Override public void onPrepared(MediaPlayer mp) {
+                    try {
+                        mp.setLooping(true);
+                        mp.setScreenOnWhilePlaying(true);
+                        mp.start();
+                        downloadInProgress = false;
+                        android.util.Log.i(TAG, "PLAYER STARTED; duration=" +
+                                mp.getDuration() + "ms");
+                        showStatus("Decoder started. Waiting for visible video frame...");
+                    } catch (Exception e) {
+                        playbackFailed("START FAILED: " + e.getMessage());
+                    }
                 }
-                return false;
-            }
-        });
+            });
 
-        video.setOnErrorListener(new MediaPlayer.OnErrorListener() {
-            @Override public boolean onError(MediaPlayer player, int what, int extra) {
-                android.util.Log.e("LuckyDisplay",
-                    "Video playback error: " + what + ", " + extra);
-                currentState = "";
-                playbackPrepared = false;
-                downloadInProgress = false;
-                showStatus("VIDEO PLAYBACK FAILED\nError: " + what +
-                        "\nExtra: " + extra +
-                        "\nThe tablet could not decode this MP4.");
-                return true;
-            }
-        });
+            player.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
+                @Override public void onVideoSizeChanged(MediaPlayer mp, int width, int height) {
+                    android.util.Log.i(TAG, "VIDEO SIZE: " + width + "x" + height);
+                }
+            });
 
-        video.setVideoPath(path);
+            player.setOnInfoListener(new MediaPlayer.OnInfoListener() {
+                @Override public boolean onInfo(MediaPlayer mp, int what, int extra) {
+                    android.util.Log.i(TAG, "MEDIA INFO: what=" + what + ", extra=" + extra);
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                        android.util.Log.i(TAG, "VIDEO RENDERING STARTED");
+                        hideStatus();
+                    }
+                    return false;
+                }
+            });
+
+            player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override public boolean onError(MediaPlayer mp, int what, int extra) {
+                    playbackFailed("DECODER ERROR: what=" + what + ", extra=" + extra);
+                    return true;
+                }
+            });
+
+            player.setDataSource(path);
+            player.setSurface(videoSurface);
+            player.setLooping(true);
+            player.prepareAsync();
+        } catch (Exception e) {
+            playbackFailed("PLAYER SETUP FAILED: " + e.getMessage());
+        }
+    }
+
+    private void playbackFailed(String message) {
+        android.util.Log.e(TAG, message);
+        currentState = "";
+        downloadInProgress = false;
+        releaseMediaPlayer();
+        showStatus("VIDEO PLAYBACK FAILED\n" + message);
+    }
+
+    private void releaseMediaPlayer() {
+        if (mediaPlayer != null) {
+            try { mediaPlayer.reset(); } catch (Exception ignored) {}
+            try { mediaPlayer.release(); } catch (Exception ignored) {}
+            mediaPlayer = null;
+        }
+    }
+
+    @Override public void onSurfaceTextureAvailable(
+            android.graphics.SurfaceTexture surfaceTexture, int width, int height) {
+        android.util.Log.i(TAG, "TEXTURE AVAILABLE: " + width + "x" + height);
+        videoSurface = new Surface(surfaceTexture);
+        if (pendingVideoPath != null) startMediaPlayer(pendingVideoPath);
+    }
+
+    @Override public void onSurfaceTextureSizeChanged(
+            android.graphics.SurfaceTexture surfaceTexture, int width, int height) {
+        android.util.Log.i(TAG, "TEXTURE SIZE CHANGED: " + width + "x" + height);
+    }
+
+    @Override public boolean onSurfaceTextureDestroyed(
+            android.graphics.SurfaceTexture surfaceTexture) {
+        releaseMediaPlayer();
+        if (videoSurface != null) {
+            videoSurface.release();
+            videoSurface = null;
+        }
+        return true;
+    }
+
+    @Override public void onSurfaceTextureUpdated(
+            android.graphics.SurfaceTexture surfaceTexture) {
+        // A frame has reached the TextureView surface.
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -254,7 +338,11 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         activityVisible = false;
         handler.removeCallbacks(poller);
-        if (video != null) video.stopPlayback();
+        releaseMediaPlayer();
+        if (videoSurface != null) {
+            videoSurface.release();
+            videoSurface = null;
+        }
         super.onDestroy();
     }
 }
