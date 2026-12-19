@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
+import android.graphics.Matrix;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
@@ -30,6 +31,8 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     private Surface videoSurface;
     private MediaPlayer mediaPlayer;
     private String pendingVideoPath = null;
+    private int videoWidth = 0;
+    private int videoHeight = 0;
 
     private final Handler handler = new Handler();
     private volatile String currentState = "";
@@ -256,7 +259,10 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
 
             player.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
                 @Override public void onVideoSizeChanged(MediaPlayer mp, int width, int height) {
+                    videoWidth = width;
+                    videoHeight = height;
                     android.util.Log.i(TAG, "VIDEO SIZE: " + width + "x" + height);
+                    applyVideoTransform();
                 }
             });
 
@@ -287,6 +293,34 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
+    // Preserve the video's proportions and fill the portrait display by
+    // cropping equal amounts from the left and right (center-crop).
+    private void applyVideoTransform() {
+        if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
+
+        int viewWidth = videoTexture.getWidth();
+        int viewHeight = videoTexture.getHeight();
+        if (viewWidth <= 0 || viewHeight <= 0) return;
+
+        float scale = Math.max(
+                (float) viewWidth / (float) videoWidth,
+                (float) viewHeight / (float) videoHeight);
+
+        float scaledWidth = videoWidth * scale;
+        float scaledHeight = videoHeight * scale;
+        float dx = (viewWidth - scaledWidth) / 2.0f;
+        float dy = (viewHeight - scaledHeight) / 2.0f;
+
+        Matrix transform = new Matrix();
+        transform.setScale(scale, scale);
+        transform.postTranslate(dx, dy);
+        videoTexture.setTransform(transform);
+
+        android.util.Log.i(TAG, "VIDEO FIT: source=" + videoWidth + "x" + videoHeight
+                + ", view=" + viewWidth + "x" + viewHeight
+                + ", scale=" + scale + ", cropX=" + (-dx));
+    }
+
     private void playbackFailed(String message) {
         android.util.Log.e(TAG, message);
         currentState = "";
@@ -313,6 +347,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     @Override public void onSurfaceTextureSizeChanged(
             android.graphics.SurfaceTexture surfaceTexture, int width, int height) {
         android.util.Log.i(TAG, "TEXTURE SIZE CHANGED: " + width + "x" + height);
+        applyVideoTransform();
     }
 
     @Override public boolean onSurfaceTextureDestroyed(
