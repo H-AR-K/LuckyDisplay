@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
 
     private File downloadVideo(String filename) {
         File target = new File(getCacheDir(), filename);
-        if (target.exists() && target.length() > 0) return target;
+        // Always download the latest file from the laptop; never reuse an old cached MP4.
 
         HttpURLConnection connection = null;
         File temporary = new File(getCacheDir(), filename + ".part");
