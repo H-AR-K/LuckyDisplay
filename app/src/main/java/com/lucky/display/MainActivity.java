@@ -293,8 +293,8 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
-    // Keep the full video proportions, shifting it slightly upward and rightward.
-    // No zoom, crop, or stretching is applied.
+    // Slightly widen the video horizontally to counter the overly narrow character,
+    // while preserving its vertical size and current screen position.
     private void applyVideoTransform() {
         if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
 
@@ -306,8 +306,10 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                 (float) viewWidth / (float) videoWidth,
                 (float) viewHeight / (float) videoHeight);
 
-        float scaledWidth = videoWidth * scale;
-        float scaledHeight = videoHeight * scale;
+        float scaleX = scale * 1.25f;
+        float scaleY = scale;
+        float scaledWidth = videoWidth * scaleX;
+        float scaledHeight = videoHeight * scaleY;
         float dx = (viewWidth - scaledWidth) / 2.0f;
         float dy = (viewHeight - scaledHeight) / 2.0f;
 
@@ -316,13 +318,13 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         dy -= viewHeight * 0.17f;
 
         Matrix transform = new Matrix();
-        transform.setScale(scale, scale);
+        transform.setScale(scaleX, scaleY);
         transform.postTranslate(dx, dy);
         videoTexture.setTransform(transform);
 
         android.util.Log.i(TAG, "VIDEO FIT + POSITION: source=" + videoWidth + "x" + videoHeight
                 + ", view=" + viewWidth + "x" + viewHeight
-                + ", scale=" + scale + ", offsetX=" + dx + ", offsetY=" + dy);
+                + ", scaleX=" + scaleX + ", scaleY=" + scaleY + ", offsetX=" + dx + ", offsetY=" + dy);
     }
 
     private void playbackFailed(String message) {
