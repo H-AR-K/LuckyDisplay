@@ -327,7 +327,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
 
         // Move Viktor further upward and enlarge him while keeping the display centered.
         float targetX = 0.47f;
-        float targetY = 0.32f;
+        float targetY = 0.36f;
 
         float dx = targetX * viewWidth - subjectX * videoWidth * scale;
         float dy = targetY * viewHeight - subjectY * videoHeight * scale;
