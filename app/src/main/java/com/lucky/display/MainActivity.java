@@ -23,7 +23,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity implements TextureView.SurfaceTextureListener {
     private static final String TAG = "LuckyDisplay";
-    private static final String SERVER = "http://10.169.11.221:8000/";
+    private static final String SERVER = "http://10.29.22.221:8000/";
     private static final long POLL_INTERVAL = 2000L;
 
     private TextureView videoTexture;
@@ -153,13 +153,25 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setUseCaches(false);
+            int responseCode = connection.getResponseCode();
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                String message = "HTTP ERROR " + responseCode + " while reading state.txt";
+                android.util.Log.e(TAG, message);
+                showStatus(message + "\\nServer: " + SERVER);
+                return null;
+            }
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), "UTF-8"));
             String state = reader.readLine();
             reader.close();
+            if (state == null || state.trim().length() == 0) {
+                showStatus("EMPTY state.txt\\nServer: " + SERVER);
+            }
             return state;
         } catch (Exception e) {
-            android.util.Log.e(TAG, "Cannot read state.txt", e);
+            String detail = e.getClass().getSimpleName() + ": " + e.getMessage();
+            android.util.Log.e(TAG, "Cannot read state.txt: " + detail, e);
+            showStatus("CONNECTION FAILED\\n" + detail + "\\nServer: " + SERVER);
             return null;
         } finally {
             if (connection != null) connection.disconnect();
