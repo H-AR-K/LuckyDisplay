@@ -256,7 +256,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
             player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override public void onPrepared(MediaPlayer mp) {
                     try {
-                        mp.setLooping(true);
+                        mp.setLooping(!isOneShotState(currentState));
                         mp.setScreenOnWhilePlaying(true);
                         mp.start();
                         downloadInProgress = false;
@@ -298,7 +298,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
 
             player.setDataSource(path);
             player.setSurface(videoSurface);
-            player.setLooping(true);
+            player.setLooping(!isOneShotState(currentState));
             player.prepareAsync();
         } catch (Exception e) {
             playbackFailed("PLAYER SETUP FAILED: " + e.getMessage());
@@ -327,7 +327,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
 
         // Move Viktor further upward and enlarge him while keeping the display centered.
         float targetX = 0.47f;
-        float targetY = 0.42f;
+        float targetY = 0.38f;
 
         float dx = targetX * viewWidth - subjectX * videoWidth * scale;
         float dy = targetY * viewHeight - subjectY * videoHeight * scale;
@@ -344,6 +344,15 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                 + ", view=" + viewWidth + "x" + viewHeight
                 + ", zoom=" + zoom + ", target=(" + targetX + "," + targetY + ")"
                 + ", offsetX=" + dx + ", offsetY=" + dy);
+    }
+
+    // Sitting/sleeping clips play once and hold their final frame.
+    private boolean isOneShotState(String state) {
+        if (state == null) return false;
+        String value = state.toLowerCase();
+        return value.equals("sleep") || value.equals("sleeping") ||
+                value.equals("sit") || value.equals("sitting") ||
+                value.equals("seated");
     }
 
     private void playbackFailed(String message) {
