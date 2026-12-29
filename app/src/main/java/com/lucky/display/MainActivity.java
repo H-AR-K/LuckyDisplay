@@ -305,9 +305,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
-    // Position the character near the lower-center of the tablet display.
-    // The source clip places the character around x=14%, y=34% of its frame.
-    // Scale the fitted frame uniformly, then align that point to x=50%, y=78%.
+    // Scale the video and place the visible character in the lower-center area.
     private void applyVideoTransform() {
         if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
 
@@ -319,28 +317,33 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                 (float) viewWidth / (float) videoWidth,
                 (float) viewHeight / (float) videoHeight);
 
-        // Keep the character at approximately the size of the first test display.
-        float zoom = 1.50f;
-        float scaleX = fitScale * zoom;
-        float scaleY = fitScale * zoom;
+        // Stronger enlargement than Build 39, while preserving aspect ratio.
+        float zoom = 2.20f;
+        float scale = fitScale * zoom;
 
-        // Subject center measured from the tablet photo; desired lower-center position.
+        // Approximate center of Viktor in the source video.
         float subjectX = 0.14f;
         float subjectY = 0.34f;
-        float targetX = 0.50f;
-        float targetY = 0.78f;
 
-        float dx = viewWidth * (targetX - zoom * subjectX);
-        float dy = viewHeight * (targetY - zoom * subjectY);
+        // Place Viktor's center lower on the tablet, keeping the feet near the bottom edge.
+        float targetX = 0.50f;
+        float targetY = 0.68f;
+
+        float dx = targetX * viewWidth - subjectX * videoWidth * scale;
+        float dy = targetY * viewHeight - subjectY * videoHeight * scale;
 
         Matrix transform = new Matrix();
-        transform.setScale(scaleX, scaleY);
-        transform.postTranslate(dx, dy);
+        transform.setValues(new float[] {
+                scale, 0f, dx,
+                0f, scale, dy,
+                0f, 0f, 1f
+        });
         videoTexture.setTransform(transform);
 
         android.util.Log.i(TAG, "VIDEO LOWER-CENTER: source=" + videoWidth + "x" + videoHeight
                 + ", view=" + viewWidth + "x" + viewHeight
-                + ", zoom=" + zoom + ", offsetX=" + dx + ", offsetY=" + dy);
+                + ", zoom=" + zoom + ", target=(" + targetX + "," + targetY + ")"
+                + ", offsetX=" + dx + ", offsetY=" + dy);
     }
 
     private void playbackFailed(String message) {
