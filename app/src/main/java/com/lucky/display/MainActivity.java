@@ -305,8 +305,9 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         }
     }
 
-    // Slightly widen the video horizontally to counter the overly narrow character,
-    // while preserving its vertical size and current screen position.
+    // Position the character near the lower-center of the tablet display.
+    // The source clip places the character around x=14%, y=34% of its frame.
+    // Scale the fitted frame uniformly, then align that point to x=50%, y=78%.
     private void applyVideoTransform() {
         if (videoTexture == null || videoWidth <= 0 || videoHeight <= 0) return;
 
@@ -314,29 +315,32 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         int viewHeight = videoTexture.getHeight();
         if (viewWidth <= 0 || viewHeight <= 0) return;
 
-        float scale = Math.min(
+        float fitScale = Math.min(
                 (float) viewWidth / (float) videoWidth,
                 (float) viewHeight / (float) videoHeight);
 
-        float scaleX = scale * 1.25f;
-        float scaleY = scale;
-        float scaledWidth = videoWidth * scaleX;
-        float scaledHeight = videoHeight * scaleY;
-        float dx = (viewWidth - scaledWidth) / 2.0f;
-        float dy = (viewHeight - scaledHeight) / 2.0f;
+        // Keep the character at approximately the size of the first test display.
+        float zoom = 1.50f;
+        float scaleX = fitScale * zoom;
+        float scaleY = fitScale * zoom;
 
-        // Fine positioning: 3% of screen width to the right, 17% of screen height upward.
-        dx += viewWidth * 0.03f;
-        dy -= viewHeight * 0.17f;
+        // Subject center measured from the tablet photo; desired lower-center position.
+        float subjectX = 0.14f;
+        float subjectY = 0.34f;
+        float targetX = 0.50f;
+        float targetY = 0.78f;
+
+        float dx = viewWidth * (targetX - zoom * subjectX);
+        float dy = viewHeight * (targetY - zoom * subjectY);
 
         Matrix transform = new Matrix();
         transform.setScale(scaleX, scaleY);
         transform.postTranslate(dx, dy);
         videoTexture.setTransform(transform);
 
-        android.util.Log.i(TAG, "VIDEO FIT + POSITION: source=" + videoWidth + "x" + videoHeight
+        android.util.Log.i(TAG, "VIDEO LOWER-CENTER: source=" + videoWidth + "x" + videoHeight
                 + ", view=" + viewWidth + "x" + viewHeight
-                + ", scaleX=" + scaleX + ", scaleY=" + scaleY + ", offsetX=" + dx + ", offsetY=" + dy);
+                + ", zoom=" + zoom + ", offsetX=" + dx + ", offsetY=" + dy);
     }
 
     private void playbackFailed(String message) {
