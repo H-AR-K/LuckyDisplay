@@ -14,8 +14,8 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
 public class MainActivity extends Activity {
-    // Laptop address from the current Wi-Fi test. Change if the laptop IP changes.
-    private static final String SERVER = "http://10.169.11.221:8000/";
+    // Current laptop Wi-Fi address.
+    private static final String SERVER = "http://10.29.22.221:8000/";
     private VideoView video;
     private Handler handler = new Handler();
     private String currentState = "";
