@@ -318,16 +318,16 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                 (float) viewHeight / (float) videoHeight);
 
         // Increase character size while keeping a safety margin from the tablet edges.
-        float zoom = 2.45f;
+        float zoom = 3.00f;
         float scale = fitScale * zoom;
 
         // Approximate center of Viktor in the source video.
         float subjectX = 0.14f;
         float subjectY = 0.34f;
 
-        // Move Viktor slightly upward to keep the feet visible with extra room below.
-        float targetX = 0.50f;
-        float targetY = 0.62f;
+        // Move Viktor upward and slightly left while enlarging him substantially.
+        float targetX = 0.47f;
+        float targetY = 0.50f;
 
         float dx = targetX * viewWidth - subjectX * videoWidth * scale;
         float dy = targetY * viewHeight - subjectY * videoHeight * scale;
