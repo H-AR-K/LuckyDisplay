@@ -123,7 +123,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         if (statusText != null) {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    statusText.setVisibility(View.VISIBLE);
+                    statusText.setVisibility(View.GONE);
                     statusText.setText(message);
                 }
             });
@@ -318,16 +318,16 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                 (float) viewHeight / (float) videoHeight);
 
         // Increase character size while keeping a safety margin from the tablet edges.
-        float zoom = 3.00f;
+        float zoom = 3.50f;
         float scale = fitScale * zoom;
 
         // Approximate center of Viktor in the source video.
         float subjectX = 0.14f;
         float subjectY = 0.34f;
 
-        // Move Viktor upward and slightly left while enlarging him substantially.
+        // Move Viktor further upward and enlarge him while keeping the display centered.
         float targetX = 0.47f;
-        float targetY = 0.50f;
+        float targetY = 0.42f;
 
         float dx = targetX * viewWidth - subjectX * videoWidth * scale;
         float dy = targetY * viewHeight - subjectY * videoHeight * scale;
