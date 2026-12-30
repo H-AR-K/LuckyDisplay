@@ -84,6 +84,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
                                 showStatus("DOWNLOAD FAILED: " + requestedState +
                                         ".mp4\nCheck server file and connection.");
                                 downloadInProgress = false;
+                                serverBaseUrl = null;
                             }
                         }
                     }
