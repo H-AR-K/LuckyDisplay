@@ -23,7 +23,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity implements TextureView.SurfaceTextureListener {
     private static final String TAG = "LuckyDisplay";
-    private static final String SERVER = "http://10.29.22.221:8000/";
+    private volatile String serverBaseUrl = null;
     private static final long POLL_INTERVAL = 2000L;
 
     private TextureView videoTexture;
@@ -43,11 +43,19 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         @Override public void run() {
             new Thread(new Runnable() {
                 @Override public void run() {
-                    String state = readState();
+                    if (serverBaseUrl == null) {
+                        String discovered = ServerDiscovery.discoverServer(MainActivity.this, 1400);
+                        if (discovered != null) {
+                            serverBaseUrl = discovered;
+                            android.util.Log.i(TAG, "Discovered Lucky server: " + discovered);
+                        }
+                    }
+                    String state = serverBaseUrl == null ? null : readState();
 
                     if (state == null) {
+                        serverBaseUrl = null;
                         if (currentState.length() == 0) {
-                            showStatus("Cannot read state.txt\nCheck Wi-Fi and server.");
+                            showStatus("Searching for Lucky laptop...");
                         }
                     } else {
                         state = state.trim().toLowerCase();
@@ -148,7 +156,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     private String readState() {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(SERVER + "state.txt?ts=" + System.currentTimeMillis());
+            URL url = new URL(serverBaseUrl + "state.txt?ts=" + System.currentTimeMillis());
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
@@ -157,7 +165,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
             if (responseCode != HttpURLConnection.HTTP_OK) {
                 String message = "HTTP ERROR " + responseCode + " while reading state.txt";
                 android.util.Log.e(TAG, message);
-                showStatus(message + "\\nServer: " + SERVER);
+                showStatus(message + "\\nServer: " + serverBaseUrl);
                 return null;
             }
             BufferedReader reader = new BufferedReader(
@@ -184,7 +192,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         HttpURLConnection connection = null;
 
         try {
-            URL url = new URL(SERVER + filename + "?ts=" + System.currentTimeMillis());
+            URL url = new URL(serverBaseUrl + filename + "?ts=" + System.currentTimeMillis());
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(30000);
