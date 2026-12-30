@@ -173,13 +173,13 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
             String state = reader.readLine();
             reader.close();
             if (state == null || state.trim().length() == 0) {
-                showStatus("EMPTY state.txt\\nServer: " + SERVER);
+                showStatus("EMPTY state.txt\\nServer: " + serverBaseUrl);
             }
             return state;
         } catch (Exception e) {
             String detail = e.getClass().getSimpleName() + ": " + e.getMessage();
             android.util.Log.e(TAG, "Cannot read state.txt: " + detail, e);
-            showStatus("CONNECTION FAILED\\n" + detail + "\\nServer: " + SERVER);
+            showStatus("CONNECTION FAILED\\n" + detail + "\\nServer: " + serverBaseUrl);
             return null;
         } finally {
             if (connection != null) connection.disconnect();
